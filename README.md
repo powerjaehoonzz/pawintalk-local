@@ -39,7 +39,7 @@ node scripts/gen-env.mjs                          # .env 생성 (랜덤 시크�
 docker compose -f docker-compose.local.yml up --build -d
 ```
 
-첫 빌드는 Gradle 12개와 Next.js 2개를 빌드하므로 15~30분 걸립니다. 기동에는 몇 분이 더 필요합니다.
+첫 빌드는 Gradle 12개와 Next.js 2개를 빌드하므로 30분 안팎 걸립니다(Maven Central 접속이 불안정하면 Gradle 이 자동 재시도합니다). 기동에는 몇 분이 더 필요합니다.
 
 | 대상 | 주소 |
 |---|---|
@@ -65,6 +65,5 @@ docker compose -f docker-compose.local.yml up --build -d
 
 - 이메일 인증(회원가입·계정 찾기)은 Brevo 키가 필요합니다. `.env` 의 `BREVO_API_KEY` 를 채우지 않으면 메일은 발송되지 않습니다.
 - 카카오/구글 소셜 로그인은 각 `*_CLIENT_*` 값을 채워야 동작합니다.
-- Eureka 에서 `gateway` 인스턴스가 `DOWN` 으로 표시되지만 라우팅에는 영향이 없습니다.
 - S3 는 목(mock) 구현이라 실제 AWS 와 동작이 다를 수 있습니다.
 - 전체 서비스를 올리면 메모리를 많이 씁니다(약 8GB 이상).
