@@ -6,7 +6,14 @@
 
 ## 실행
 
-필요한 것: Git, Docker Desktop(메모리 12GB 이상 권장), Node.js
+필요한 것: Git, Docker Desktop, Node.js
+
+| 실행 범위 | Docker 메모리 | 디스크 여유 공간 |
+|---|---|---|
+| 전체 서비스 | 12GB 이상 권장 | 20GB 이상 |
+| 담당 서비스만 | 약 3GB | 10GB 이상 |
+
+디스크는 이미지와 빌드 캐시를 포함한 추정치입니다.
 
 ```bash
 git clone https://github.com/powerjaehoonzz/pawintalk-local.git
