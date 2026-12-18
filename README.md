@@ -51,6 +51,17 @@ docker compose -f docker-compose.local.yml up --build -d
 
 호스트 포트는 다른 로컬 컨테이너와 겹치지 않도록 컨테이너 포트에 +10000 을 붙였습니다.
 
+### 일부 서비스만 실행 (개발·디버깅용)
+
+서비스 이름을 지정하면 그 서비스가 의존하는 컨테이너(MySQL, Eureka 등)만 함께 올라옵니다. 이미지가 있으면 약 1분, 메모리는 약 3GB 입니다.
+
+```bash
+# 인증·회원·게이트웨이만
+docker compose -f docker-compose.local.yml up -d auth-service member-service gateway
+```
+
+다른 서비스를 호출하는 기능은 상대 서비스가 없으면 실패합니다. 전체 화면을 보려면 위의 전체 실행을 사용하세요.
+
 종료: `docker compose -f docker-compose.local.yml down` (데이터까지 지우려면 `-v`).
 
 ## 원본 대비 변경점
