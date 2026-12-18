@@ -2,7 +2,7 @@
 
 반려동물 커뮤니티·동물병원 상담 서비스 **PawInTalk**을 한 번의 `docker compose`로 로컬에서 실행할 수 있도록 정리한 포트폴리오용 저장소입니다.
 
-> 부트캠프 팀 프로젝트입니다. 원본은 GitHub 조직 **[louie-kury](https://github.com/louie-kury)** 에 있으며 서비스별로 저장소가 나뉘어 있습니다. 이 저장소는 각 저장소의 최신 소스를 폴더로 모은 스냅샷이고, 원본 커밋 기록은 포함하지 않습니다. 배포본: https://www.pawintalk.com/
+> 부트캠프 팀 프로젝트입니다. 원본은 GitHub 조직 **[louie-kury](https://github.com/louie-kury)** 에 있으며 서비스별로 저장소가 나뉘어 있습니다. 이 저장소는 각 저장소의 최신 소스를 폴더로 모은 스냅샷이고, 원본 커밋 기록은 포함하지 않습니다. 서비스별 커밋 기록은 아래 표의 원본 저장소에서 볼 수 있습니다. 배포본: https://www.pawintalk.com/
 
 ## 아키텍처
 
@@ -19,16 +19,23 @@
  MySQL(서비스별 스키마) · Redis · Kafka · MongoDB · S3 호환 스토리지
 ```
 
-| 구분 | 폴더 | 원본 저장소 |
-|---|---|---|
-| 게이트웨이 / 디스커버리 | `services/gateway`, `services/eureka` | gateway, eureka |
-| 인증 / 회원 | `services/auth-service`, `services/member-service` | KJH-auth-service, KJH-member-service |
-| 게시판 / 댓글 | `services/board-service`, `services/comment-service` | KGB-board-service, KGB-comment-service |
-| 반려동물 / 매칭 | `services/pet-service`, `services/matching-service` | JYJ-pet-service, JYJ-matching-service |
-| 미디어 / 알림 / 신고 | `services/media-service`, `services/notification-service`, `services/moderation-service` | KJM-* |
-| 병원 | `services/clinic-service` | clinic-service |
-| 프론트엔드 | `frontend`, `vet-frontend` | frontend, vet-frontend |
-| DB 초기화 | `infra/` | docker-compose (deploy-db) |
+| 서비스 | 폴더 | 원본 저장소 (커밋 기록) | 담당 |
+|---|---|---|---|
+| gateway | `services/gateway` | [gateway](https://github.com/louie-kury/gateway) | ✅ |
+| eureka | `services/eureka` | [eureka](https://github.com/louie-kury/eureka) |  |
+| auth-service | `services/auth-service` | [KJH-auth-service](https://github.com/louie-kury/KJH-auth-service) | ✅ |
+| member-service | `services/member-service` | [KJH-member-service](https://github.com/louie-kury/KJH-member-service) | ✅ |
+| board-service | `services/board-service` | [KGB-board-service](https://github.com/louie-kury/KGB-board-service) |  |
+| comment-service | `services/comment-service` | [KGB-comment-service](https://github.com/louie-kury/KGB-comment-service) |  |
+| pet-service | `services/pet-service` | [JYJ-pet-service](https://github.com/louie-kury/JYJ-pet-service) |  |
+| matching-service | `services/matching-service` | [JYJ-matching-service](https://github.com/louie-kury/JYJ-matching-service) |  |
+| media-service | `services/media-service` | [KJM-media-service](https://github.com/louie-kury/KJM-media-service) |  |
+| notification-service | `services/notification-service` | [KJM-notification-service](https://github.com/louie-kury/KJM-notification-service) |  |
+| moderation-service | `services/moderation-service` | [KJM-moderation-service](https://github.com/louie-kury/KJM-moderation-service) |  |
+| clinic-service | `services/clinic-service` | [clinic-service](https://github.com/louie-kury/clinic-service) |  |
+| frontend | `frontend` | [frontend](https://github.com/louie-kury/frontend) |  |
+| vet-frontend | `vet-frontend` | [vet-frontend](https://github.com/louie-kury/vet-frontend) |  |
+| DB 초기화 | `infra/` | 비공개 저장소(docker-compose)의 DB 설정을 로컬용으로 정리 | |
 
 ## 실행
 
