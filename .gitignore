@@ -1,0 +1,11 @@
+.env
+*.env
+!.env.example
+**/build/
+**/.gradle/
+**/node_modules/
+**/.next/
+.idea/
+*.log
+secrets/
+*.pem

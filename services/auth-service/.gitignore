@@ -1,0 +1,9 @@
+/.gradle/
+/build/
+/.env
+/auth-dev-private.pem
+
+deploy/runtime.env
+
+.env
+/src/main/resources/application-local.yml

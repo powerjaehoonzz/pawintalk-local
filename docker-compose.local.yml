@@ -1,0 +1,395 @@
+# PawInTalk local stack: `docker compose -f docker-compose.local.yml up --build`
+# Requires .env (see .env.example / scripts/gen-env.mjs).
+name: pawintalk
+
+x-java: &java
+  restart: unless-stopped
+  depends_on:
+    eureka: { condition: service_healthy }
+    mysql: { condition: service_healthy }
+
+x-mysql-root: &mysql-root
+  MYSQL_USERNAME: root
+  MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:?run node scripts/gen-env.mjs}
+
+services:
+  # ---------- infra ----------
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    command: >
+      --character-set-server=utf8mb4 --collation-server=utf8mb4_0900_ai_ci
+      --ngram_token_size=2 --innodb_ft_enable_stopword=0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?}
+      TZ: Asia/Seoul
+    ports: ["13306:3306"]
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./infra/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+
+  redis:
+    image: redis:8.2
+    restart: unless-stopped
+    command: ["redis-server", "/redis/redis.conf", "--requirepass", "${REDIS_PASSWORD:?}"]
+    ports: ["16379:6379"]
+    volumes:
+      - redis-data:/data
+      - ./infra/redis:/redis:ro
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a $$REDIS_PASSWORD ping | grep PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+
+  kafka:
+    image: apache/kafka:3.9.1
+    restart: unless-stopped
+    ports: ["19092:19092"]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:19092,INTERNAL://0.0.0.0:9094,CONTROLLER://0.0.0.0:9093
+      # host -> localhost:19092, containers -> kafka:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:19092,INTERNAL://kafka:9094
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      CLUSTER_ID: 4L6g3nShT-eMCtK--X86sw
+    volumes: [kafka-data:/var/lib/kafka/data]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9094 --list >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 15s
+
+  kafka-init:
+    image: apache/kafka:3.9.1
+    depends_on:
+      kafka: { condition: service_healthy }
+    volumes: ["./infra/kafka/create-topics.sh:/create-topics.sh:ro"]
+    entrypoint: ["/bin/bash", "/create-topics.sh"]
+    restart: "no"
+
+  # Prisma (frontend) needs a replica set, so run a single-node one.
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    ports: ["37017:27017"]
+    volumes: [mongo-data:/data/db]
+    healthcheck:
+      test: >
+        mongosh --quiet --eval
+        "try{rs.status().ok}catch(e){rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]}).ok}"
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 10s
+
+  # S3-compatible store for media-service (MinIO no longer publishes images).
+  s3:
+    image: adobe/s3mock:latest
+    restart: unless-stopped
+    environment:
+      COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: ${S3_BUCKET:-pawintalk-media}
+      COM_ADOBE_TESTING_S3MOCK_STORE_RETAIN_FILES_ON_EXIT: "true"
+      ROOT: /data
+    ports: ["19090:9090"]
+    volumes: [s3-data:/data]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:9090/ >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  # ---------- platform ----------
+  eureka:
+    build: { context: ./services/eureka, dockerfile: ../../docker/java.Dockerfile }
+    restart: unless-stopped
+    ports: ["18761:8761"]
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8761'"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+
+  gateway:
+    <<: *java
+    build: { context: ./services/gateway, dockerfile: ../../docker/java.Dockerfile }
+    ports: ["18080:8080"]
+    environment:
+      SERVER_PORT: "8080"
+      GATEWAY_BFF_LOGIN_MODE: "${GATEWAY_BFF_LOGIN_MODE:-bff}"
+      GATEWAY_BFF_INTERNAL_KEY: ${GATEWAY_BFF_INTERNAL_KEY}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: gateway
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      GATEWAY_ACCESS_TOKEN_SECRET: ${JWT_SECRET}
+      AUTH_GATEWAY_SHARED_SECRET: ${AUTH_GATEWAY_SHARED_SECRET}
+      INTERNAL_JWT_SECRET: ${INTERNAL_SECRET}
+      AUTH_LOGIN_JWT_ISSUER: https://auth.pawintalk.local
+      AUTH_LOGIN_JWT_AUDIENCE: pawintalk-gateway-local
+      AUTH_SESSION_INTERNAL_KEY: ${AUTH_SESSION_INTERNAL_KEY}
+    depends_on:
+      eureka: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  # ---------- domain services ----------
+  auth-service:
+    <<: *java
+    build: { context: ./services/auth-service, dockerfile: ../../docker/java.Dockerfile }
+    environment:
+      <<: *mysql-root
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_APPLICATION_NAME: auth-service
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: auth-service
+      MYSQL_URL: jdbc:mysql://mysql:3306/svc_auth?allowPublicKeyRetrieval=true&useSSL=false
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9094
+      GATEWAY_URL: http://gateway:8080
+      ALLOW_HTTP: "true"
+      SPRING_FLYWAY_ENABLED: "true"
+      AUTH_GATEWAY_SHARED_SECRET: ${AUTH_GATEWAY_SHARED_SECRET}
+      AUTH_SESSION_INTERNAL_KEY: ${AUTH_SESSION_INTERNAL_KEY}
+      VERIFICATION_CODE_HMAC_KEY: ${VERIFICATION_CODE_HMAC_KEY}
+      BREVO_API_KEY: ${BREVO_API_KEY:-local-placeholder-no-email}
+      BREVO_SENDER_EMAIL: ${BREVO_SENDER_EMAIL:-noreply@example.com}
+      AUTH_LOGIN_JWT_ENABLED: "true"
+      AUTH_LOGIN_JWT_ISSUER: https://auth.pawintalk.local
+      AUTH_LOGIN_JWT_AUDIENCE: pawintalk-gateway-local
+      AUTH_LOGIN_JWT_ACTIVE_KID: auth-local-01
+      AUTH_LOGIN_JWT_PRIVATE_KEY_PEM: ${AUTH_LOGIN_JWT_PRIVATE_KEY_PEM}
+      AUTH_LOGIN_JWT_PUBLIC_JWKS: ${AUTH_LOGIN_JWT_PUBLIC_JWKS}
+    depends_on:
+      eureka: { condition: service_healthy }
+      mysql: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  member-service:
+    <<: *java
+    build: { context: ./services/member-service, dockerfile: ../../docker/java.Dockerfile }
+    environment:
+      MEMBER_MONGODB_URI: mongodb://mongo:27017/member_service?replicaSet=rs0
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9094
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: member-service
+      INTERNAL_JWT_SECRET: ${INTERNAL_SECRET}
+      MEMBER_MEDIA_JWT_SECRET: ${INTERNAL_SECRET}
+    depends_on:
+      eureka: { condition: service_healthy }
+      mongo: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+
+  board-service:
+    <<: *java
+    build: { context: ./services/board-service, dockerfile: ../../docker/java.Dockerfile }
+    environment:
+      SPRING_APPLICATION_NAME: board-service
+      SPRING_PROFILES_ACTIVE: docker
+      DB_HOST: mysql
+      MYSQL_PORT: "3306"
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9094
+      EUREKA_SERVER_URL: http://eureka:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: board-service
+      MEDIA_SERVICE_URL: http://media-service:8082
+      MEDIA_INTERNAL_TOKEN_SECRET: ${INTERNAL_SECRET}
+
+  comment-service:
+    <<: *java
+    build: { context: ./services/comment-service, dockerfile: ../../docker/java.Dockerfile }
+    environment:
+      <<: *mysql-root
+      MYSQL_URL: jdbc:mysql://mysql:3306/svc_community?allowPublicKeyRetrieval=true&useSSL=false
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9094
+      EUREKA_SERVER_URL: http://eureka:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: comment-service
+
+  pet-migrate:
+    build: { context: ./services/pet-service, dockerfile: ../../docker/pet-migrate.Dockerfile }
+    restart: "no"
+    environment:
+      MONGODB_MIGRATION_URI: mongodb://mongo:27017/?replicaSet=rs0
+      MONGODB_MIGRATION_DATABASE: louie_kury_pet_dev
+    depends_on:
+      mongo: { condition: service_healthy }
+
+  pet-service:
+    <<: *java
+    build: { context: ./services/pet-service, dockerfile: ../../docker/java.Dockerfile }
+    environment:
+      <<: *mysql-root
+      SPRING_PROFILES_ACTIVE: dev
+      MYSQL_URL: jdbc:mysql://mysql:3306/svc_pet?allowPublicKeyRetrieval=true&useSSL=false
+      MONGODB_URI: mongodb://mongo:27017/louie_kury_pet_dev?replicaSet=rs0
+      MONGODB_DATABASE: louie_kury_pet_dev
+      INTERNAL_JWT_SECRET: ${INTERNAL_SECRET}
+      EUREKA_SERVER_URL: http://eureka:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: pet-service
+    depends_on:
+      pet-migrate: { condition: service_completed_successfully }
+      eureka: { condition: service_healthy }
+      mysql: { condition: service_healthy }
+      mongo: { condition: service_healthy }
+
+  media-service:
+    <<: *java
+    build: { context: ./services/media-service, dockerfile: ../../docker/java.Dockerfile }
+    environment:
+      <<: *mysql-root
+      SPRING_PROFILES_ACTIVE: dev
+      MYSQL_URL: jdbc:mysql://mysql:3306/svc_media?allowPublicKeyRetrieval=true&useSSL=false
+      AWS_REGION: us-east-1
+      AWS_S3_BUCKET: ${S3_BUCKET:-pawintalk-media}
+      AWS_S3_ENDPOINT: http://s3:9090
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+      MEDIA_INTERNAL_TOKEN_SECRET: ${INTERNAL_SECRET}
+      MEMBER_MEDIA_JWT_SECRET: ${INTERNAL_SECRET}
+      PET_MEDIA_JWT_SECRET: ${INTERNAL_SECRET}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9094
+      EUREKA_SERVER_URL: http://eureka:8761/eureka/
+      MEDIA_EUREKA_ENABLED: "true"
+      EUREKA_INSTANCE_HOSTNAME: media-service
+      MEDIA_GATEWAY_BASE_URL: http://localhost:18080
+    depends_on:
+      eureka: { condition: service_healthy }
+      mysql: { condition: service_healthy }
+      s3: { condition: service_healthy }
+
+  notification-service:
+    <<: *java
+    build: { context: ./services/notification-service, dockerfile: ../../docker/java.Dockerfile }
+    environment:
+      SPRING_APPLICATION_NAME: notification-service
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/svc_notification?allowPublicKeyRetrieval=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_AUTH_SECRET: ${INTERNAL_SECRET}
+      NOTIFICATION_INTERNAL_TOKEN_SECRET: ${INTERNAL_SECRET}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9094
+      EUREKA_SERVER_URL: http://eureka:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: notification-service
+
+  moderation-service:
+    <<: *java
+    build: { context: ./services/moderation-service, dockerfile: ../../docker/java.Dockerfile }
+    environment:
+      <<: *mysql-root
+      SPRING_FLYWAY_ENABLED: "false"
+      MYSQL_URL: jdbc:mysql://mysql:3306/svc_moderation?allowPublicKeyRetrieval=true&useSSL=false
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9094
+      MODERATION_INTERNAL_TOKEN_SECRET: ${INTERNAL_SECRET}
+      EUREKA_SERVER_URL: http://eureka:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: moderation-service
+    depends_on:
+      eureka: { condition: service_healthy }
+      mysql: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+
+  clinic-service:
+    <<: *java
+    build: { context: ./services/clinic-service, dockerfile: ../../docker/java.Dockerfile }
+    environment:
+      SPRING_APPLICATION_NAME: clinic-service
+      DB_HOST: mysql
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      EUREKA_SERVER_URL: http://eureka:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: clinic-service
+
+  matching-service:
+    <<: *java
+    build: { context: ./services/matching-service, dockerfile: ../../docker/java.Dockerfile }
+    environment:
+      <<: *mysql-root
+      MYSQL_URL: jdbc:mysql://mysql:3306/svc_matching?allowPublicKeyRetrieval=true&useSSL=false
+      EUREKA_SERVER_URL: http://eureka:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: matching-service
+
+  # ---------- frontends ----------
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: ../docker/next.Dockerfile
+      args: { PORT: "3000" }
+    restart: unless-stopped
+    ports: ["13000:3000"]
+    environment:
+      NEXTAUTH_URL: http://localhost:13000
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      DATABASE_URL: mongodb://mongo:27017/pawintalk_frontend?replicaSet=rs0
+      GATEWAY_BFF_INTERNAL_KEY: ${GATEWAY_BFF_INTERNAL_KEY}
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      MYSQL_USERNAME: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9094
+      AUTH_JWKS_URL: http://auth-service:8080/.well-known/jwks.json
+      AUTH_LOGIN_JWT_ISSUER: https://auth.pawintalk.local
+      AUTH_LOGIN_JWT_AUDIENCE: pawintalk-gateway-local
+      AWS_REGION: us-east-1
+      AWS_S3_BUCKET: ${S3_BUCKET:-pawintalk-media}
+      KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID:-}
+      KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    depends_on:
+      mongo: { condition: service_healthy }
+      gateway: { condition: service_started }
+
+  vet-frontend:
+    build:
+      context: ./vet-frontend
+      dockerfile: ../docker/next.Dockerfile
+      args: { PORT: "3001" }
+    restart: unless-stopped
+    ports: ["13001:3001"]
+    environment:
+      NEXTAUTH_URL: http://localhost:13001
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      DATABASE_URL: mongodb://mongo:27017/pawintalk_vet?replicaSet=rs0
+      GATEWAY_BFF_INTERNAL_KEY: ${GATEWAY_BFF_INTERNAL_KEY}
+      MYSQL_HOST: mysql
+      MYSQL_USERNAME: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9094
+    depends_on:
+      mongo: { condition: service_healthy }
+      gateway: { condition: service_started }
+
+volumes:
+  mysql-data:
+  redis-data:
+  kafka-data:
+  mongo-data:
+  s3-data:

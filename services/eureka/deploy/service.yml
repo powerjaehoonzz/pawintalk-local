@@ -1,0 +1,13 @@
+services:
+  eureka:
+    image: ${DEPLOY_IMAGE:?Set DEPLOY_IMAGE}
+    container_name: eureka
+    environment:
+      SPRING_PROFILES_ACTIVE: "${SPRING_PROFILES_ACTIVE:?}"
+    ports:
+      - "8761:8761"
+    networks: [app]
+networks:
+  app:
+    name: ${DOCKER_NETWORK:-louiekury-network}
+    external: true

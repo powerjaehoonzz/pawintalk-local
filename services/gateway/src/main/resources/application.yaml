@@ -1,0 +1,178 @@
+server:
+  port: 8080
+  # BFF 신뢰 피어는 전달 헤더가 아닌 직접 연결 주소로 판별한다.
+  forward-headers-strategy: none
+
+spring:
+  application:
+    name: gateway
+  profiles:
+    default: local
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  cloud:
+    service-registry:
+      auto-registration:
+        fail-fast: false
+    gateway:
+      server:
+        webflux:
+          discovery:
+            locator:
+              # /{serviceId}/** 를 열면 인증 필터를 우회하는 경로가 생긴다.
+              # OpenAPI 문서는 별도 컨트롤러가 GET /{serviceId}/api/docs에서 제공한다.
+              enabled: false
+
+          default-filters:
+            - StripPrefix=1
+
+          routes:
+            - id: auth-jwks
+              uri: lb://auth-service
+              predicates:
+                - name: Path
+                  args:
+                    patterns: /.well-known/jwks.json
+                    matchTrailingSlash: false
+                - Method=GET
+              filters:
+                # 전역 StripPrefix=1 뒤에 Auth의 원래 JWKS 경로를 복원한다.
+                - SetPath=/.well-known/jwks.json
+
+            - id: auth-service
+              uri: lb://auth-service
+              predicates:
+                - Path=/auth-service/api/auth/**
+
+            - id: member-service
+              uri: lb://member-service
+              predicates:
+                - Path=/member-service/api/**
+
+            - id: board-service
+              uri: lb://board-service
+              predicates:
+                - Path=/board-service/api/**
+
+            - id: moderation-service
+              uri: lb://moderation-service
+              predicates:
+                - Path=/moderation-service/api/**
+
+            - id: pet-service
+              uri: lb://pet-service
+              predicates:
+                - Path=/pet-service/api/**
+
+            - id: media-service
+              uri: lb://media-service
+              predicates:
+                - Path=/media-service/api/**
+
+            - id: comment-service
+              uri: lb://comment-service
+              predicates:
+                - Path=/comment-service/api/**
+
+            - id: notification-service
+              uri: lb://notification-service
+              predicates:
+                - Path=/notification-service/api/**
+
+            - id: matching-service
+              uri: lb://matching-service
+              predicates:
+                - Path=/matching-service/api/**
+
+            - id: clinic-service
+              uri: lb://clinic-service
+              predicates:
+                - Path=/clinic-service/api/**
+
+eureka:
+  client:
+    register-with-eureka: true
+    fetch-registry: true
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8761/eureka/}
+    initial-instance-info-replication-interval-seconds: 2
+  instance:
+    instance-id: ${spring.cloud.client.hostname}:${spring.application.name}
+    prefer-ip-address: false
+    hostname: ${EUREKA_INSTANCE_HOSTNAME:localhost}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: false
+  health:
+    redis:
+      enabled: false
+
+# UI는 직접 구성하고, springdoc 기본 UI/Petstore 는 비활성화
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+gateway:
+  auth-service:
+    key: ${AUTH_GATEWAY_SHARED_SECRET:}
+  bff:
+    login-mode: ${GATEWAY_BFF_LOGIN_MODE:bff}
+    internal-key: ${GATEWAY_BFF_INTERNAL_KEY:}
+    allowed-peers: ${GATEWAY_BFF_ALLOWED_PEERS:}
+  auth:
+    issuer: ${AUTH_LOGIN_JWT_ISSUER:https://auth.dev.pawintok.com}
+    audience: ${AUTH_LOGIN_JWT_AUDIENCE:pawintok-gateway-dev}
+    jwks-uri: ${GATEWAY_AUTH_JWKS_URI:http://auth-service:8080/.well-known/jwks.json}
+    session-check-uri: ${GATEWAY_AUTH_SESSION_CHECK_URI:http://auth-service:8080/internal/auth/sessions/check}
+    # Auth의 AUTH_SESSION_INTERNAL_KEY와 같은 Gateway–Auth 전용 비밀값. 비어 있으면 보호 요청은 503이다.
+    session-check-key: ${AUTH_SESSION_INTERNAL_KEY:}
+    internal-token-secret: ${INTERNAL_JWT_SECRET:${GATEWAY_INTERNAL_TOKEN_SECRET:}}
+    internal-token-ttl: 60s
+
+---
+spring:
+  config:
+    activate:
+      on-profile: "local | dev"
+  cloud:
+    gateway:
+      server:
+        webflux:
+          globalcors:
+            cors-configurations:
+              "[/**]":
+                allowed-origins:
+                  - http://localhost:3000
+                  - http://127.0.0.1:3000
+                allowed-methods:
+                  - GET
+                  - POST
+                  - PUT
+                  - PATCH
+                  - DELETE
+                  - OPTIONS
+                allowed-headers: "*"
+                max-age: 3600
+
+gateway:
+  bff:
+    login-mode: ${GATEWAY_BFF_LOGIN_MODE:direct}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+    import: "optional:file:./.env.local[.properties]"
