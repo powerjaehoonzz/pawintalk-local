@@ -1,0 +1,7 @@
+.gradle/
+build/
+.env
+.env.*
+
+deploy/runtime.env
+!.env.example

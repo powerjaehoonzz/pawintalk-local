@@ -1,0 +1,81 @@
+spring:
+  application:
+    name: notification-service
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+    properties:
+      hibernate.type.java_time_use_direct_jdbc: true
+  web:
+    resources:
+      add-mappings: false
+  kafka:
+    consumer:
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+      properties:
+        allow.auto.create.topics: false
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+      value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+    listener:
+      ack-mode: manual_immediate
+
+eureka:
+  client:
+    enabled: ${NOTIFICATION_EUREKA_ENABLED:true}
+    fetch-registry: false
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:${EUREKA_SERVER_URL:http://eureka:8761/eureka/}}
+  instance:
+    prefer-ip-address: false
+    hostname: ${EUREKA_INSTANCE_HOSTNAME:notification-service}
+
+notification:
+  kafka:
+    enabled: ${NOTIFICATION_KAFKA_ENABLED:false}
+    comment-topic: comment.post-comment.v2
+    comment-group-id: notification-comment-created-v2
+    follow-topic: member.follow.v1
+    follow-group-id: notification-member-follow-v1
+    post-like-enabled: ${NOTIFICATION_KAFKA_POST_LIKE_ENABLED:false}
+    post-like-topic: board.post-like.v1
+    post-like-group-id: notification-post-like-v1
+    comment-like-enabled: ${NOTIFICATION_KAFKA_COMMENT_LIKE_ENABLED:false}
+    comment-like-topic: comment.comment-like.v1
+    comment-like-group-id: notification-comment-like-v1
+
+springdoc:
+  api-docs:
+    enabled: true
+    path: /api/docs
+  swagger-ui:
+    enabled: false
+
+---
+
+spring:
+  config:
+    activate:
+      on-profile: "(local | dev) & !prod"
+
+springdoc:
+  swagger-ui:
+    enabled: true
+
+---
+
+spring:
+  config:
+    activate:
+      on-profile: prod
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

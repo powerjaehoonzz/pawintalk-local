@@ -1,0 +1,55 @@
+spring:
+  application:
+    name: board-service
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:${DB_HOST:localhost}:9092}
+    producer:
+      acks: all
+      properties:
+        "[enable.idempotence]": true
+        "[max.block.ms]": 3000
+    consumer:
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      ack-mode: record
+
+  datasource:
+    url: jdbc:mysql://${DB_HOST:${MYSQL_HOST}}:${MYSQL_PORT:3306}/svc_community
+    username: ${MYSQL_USER:vet_command}
+    password: ${MYSQL_PASSWORD}
+
+board:
+  post-like-topic: community.post.like.v1
+  post-like-confirmed-topic: board.post-like.v1
+
+media:
+  service-url: ${MEDIA_SERVICE_URL:http://media-service:8082}
+  internal-token-secret: ${MEDIA_INTERNAL_TOKEN_SECRET:}
+
+server:
+  port: 8080
+
+springdoc:
+  api-docs:
+    path: /api/docs
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    instance-id: ${spring.cloud.client.hostname}:${spring.application.name}
+
+---
+spring.config.activate.on-profile: docker
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://eureka:8761/eureka/
+  instance:
+    instance-id: ${spring.cloud.client.hostname}:${spring.application.name}
+    prefer-ip-address: false
+    hostname: board-service

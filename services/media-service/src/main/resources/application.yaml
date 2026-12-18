@@ -1,0 +1,66 @@
+server:
+  port: ${MEDIA_PORT:8082}
+  tomcat:
+    max-part-header-size: 2KB
+
+spring:
+  application:
+    name: media-service
+  datasource:
+    url: ${MYSQL_URL}
+    username: ${MYSQL_USERNAME}
+    password: ${MYSQL_PASSWORD}
+    hikari:
+      # Connector/J exposes the violated MySQL key in the localized 1062 message.
+      connection-init-sql: SET SESSION lc_messages = 'en_US'
+  servlet:
+    multipart:
+      max-file-size: 100000000B
+      max-request-size: 101000000B
+
+media:
+  board-base-url: ${BOARD_SERVICE_URL:http://board-service:8080}
+  pet-base-url: ${PET_SERVICE_URL:http://pet-service:8080}
+  web:
+    gateway-base-url: ${MEDIA_GATEWAY_BASE_URL:http://localhost:8080}
+  security:
+    internal-token-secret: ${MEDIA_INTERNAL_TOKEN_SECRET:}
+    member-profile-token-secret: ${MEMBER_MEDIA_JWT_SECRET:}
+    pet-profile-token-secret: ${PET_MEDIA_JWT_SECRET:}
+  s3:
+    bucket: ${AWS_S3_BUCKET}
+    region: ${AWS_REGION}
+    prefix: ${AWS_S3_PREFIX:}
+    endpoint: ${AWS_S3_ENDPOINT:}
+  direct-upload:
+    enabled: ${MEDIA_DIRECT_UPLOAD_ENABLED:false}
+    accept-new: ${MEDIA_DIRECT_UPLOAD_ACCEPT_NEW:true}
+    member-profile-enabled: ${MEDIA_DIRECT_UPLOAD_MEMBER_PROFILE_ENABLED:false}
+    pet-profile-enabled: ${MEDIA_DIRECT_UPLOAD_PET_PROFILE_ENABLED:false}
+    url-lifetime: ${MEDIA_DIRECT_UPLOAD_URL_LIFETIME:5m}
+    session-lifetime: ${MEDIA_DIRECT_UPLOAD_SESSION_LIFETIME:30m}
+    completion-lease: ${MEDIA_DIRECT_UPLOAD_COMPLETION_LEASE:5m}
+    result-lifetime: ${MEDIA_DIRECT_UPLOAD_RESULT_LIFETIME:24h}
+    cleanup:
+      enabled: ${MEDIA_DIRECT_UPLOAD_CLEANUP_ENABLED:false}
+      transfer-grace: ${MEDIA_DIRECT_UPLOAD_CLEANUP_TRANSFER_GRACE:}
+      recheck-delay: ${MEDIA_DIRECT_UPLOAD_CLEANUP_RECHECK_DELAY:}
+      fixed-delay: ${MEDIA_DIRECT_UPLOAD_CLEANUP_FIXED_DELAY:}
+
+springdoc:
+  api-docs:
+    enabled: true
+    path: /api/docs
+  swagger-ui:
+    enabled: false
+
+eureka:
+  client:
+    enabled: ${MEDIA_EUREKA_ENABLED:false}
+    fetch-registry: false
+    service-url:
+      defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
+  instance:
+    instance-id: ${spring.cloud.client.hostname}:${spring.application.name}
+    prefer-ip-address: false
+    hostname: ${EUREKA_INSTANCE_HOSTNAME:media-service}

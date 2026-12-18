@@ -1,0 +1,21 @@
+services:
+  eureka:
+    image: ${EUREKA_IMAGE:?Set EUREKA_IMAGE to the published image}
+    restart: unless-stopped
+    env_file: ${EUREKA_ENV_FILE:-.env}
+    environment:
+      SERVER_PORT: ${APP_PORT:-8761}
+    ports:
+      - "${HOST_PORT:-8761}:${APP_PORT:-8761}"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "5", "http://localhost:${APP_PORT:-8761}${HEALTH_PATH:-/eureka/apps}"]
+      interval: 10s
+      timeout: 6s
+      start_period: 45s
+      retries: 7
+    networks: [services]
+
+networks:
+  services:
+    name: kgb-services
+    external: true

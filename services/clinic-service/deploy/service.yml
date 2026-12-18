@@ -1,0 +1,19 @@
+services:
+  clinic-service:
+    image: ${DEPLOY_IMAGE:?Set DEPLOY_IMAGE}
+    container_name: clinic-service
+    environment:
+      SPRING_APPLICATION_NAME: "${SPRING_APPLICATION_NAME:-clinic-service}"
+      SPRING_PROFILES_ACTIVE: docker
+      MYSQL_PORT: "${MYSQL_PORT:-3306}"
+      DB_HOST: "${DATA_SERVER_HOST:?}"
+      MYSQL_USER: "${REMOTE_DB_USER:?}"
+      MYSQL_PASSWORD: "${REMOTE_DB_PASSWORD:?}"
+      EUREKA_SERVER_URL: "${EUREKA_SERVER_URL:-http://eureka:8761/eureka/}"
+      EUREKA_INSTANCE_HOSTNAME: "${EUREKA_INSTANCE_HOSTNAME:-clinic-service}"
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "false"
+    networks: [app]
+networks:
+  app:
+    name: ${DOCKER_NETWORK:-louiekury-network}
+    external: true
