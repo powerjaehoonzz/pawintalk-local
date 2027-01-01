@@ -1,0 +1,29 @@
+{
+  "label": "before-3",
+  "measuredAt": "2027-01-01T17:51:56.657Z",
+  "node": "v26.14.0",
+  "n": 100,
+  "warmup": 10,
+  "requestsPerLogin": {
+    "count": 3,
+    "paths": [
+      "POST /auth-service/api/auth/login",
+      "GET /auth-service/api/auth/accounts/me",
+      "POST /auth-service/api/auth/bff-sessions"
+    ],
+    "probeAuthenticated": true
+  },
+  "latencyMs": {
+    "p50": 174.7,
+    "p95": 375.9,
+    "mean": 200.7,
+    "min": 90.5,
+    "max": 682.4,
+    "failed": 0
+  },
+  "failureInjection": {
+    "trials": 20,
+    "newLoginFailed": 20,
+    "previousSessionLost": 20
+  }
+}

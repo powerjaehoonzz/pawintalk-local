@@ -29,7 +29,7 @@ docker compose -f docker-compose.local.yml up --build -d
 
 | 대상 | 주소 |
 |---|---|
-| 사용자 웹 | http://localhost:13000 |
+| 사용자 웹 | http://localhost:3000 |
 | 수의사 웹 | http://localhost:13001 |
 | API 게이트웨이 | http://localhost:18080 (예: `/board-service/api/docs`) |
 | Eureka | http://localhost:18761 |
