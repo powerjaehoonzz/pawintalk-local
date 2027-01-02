@@ -1,0 +1,6 @@
+# 측정 전용 오버라이드: Gateway 접근 로그를 켜서 BFF → Gateway 요청 수를 로그로 센다.
+# 사용: docker compose -f docker-compose.local.yml -f perf/compose.perf.yml up -d gateway
+services:
+  gateway:
+    environment:
+      JAVA_TOOL_OPTIONS: "-Dreactor.netty.http.server.accessLogEnabled=true"

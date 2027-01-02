@@ -137,8 +137,11 @@ services:
     ports: ["18080:8080"]
     environment:
       SERVER_PORT: "8080"
-      GATEWAY_BFF_LOGIN_MODE: "${GATEWAY_BFF_LOGIN_MODE:-bff}"
+      # 로컬 웹에는 x-real-ip를 주는 프록시가 없어 bff 모드에서는 로그인이 거절될 수 있다(코드 기준, 실행으로 확인하지 않음). direct는 peer IP를 클라이언트 IP로 쓴다.
+      GATEWAY_BFF_LOGIN_MODE: "${GATEWAY_BFF_LOGIN_MODE:-direct}"
       GATEWAY_BFF_INTERNAL_KEY: ${GATEWAY_BFF_INTERNAL_KEY}
+      # bff-sessions·refresh·logout은 허용 피어(frontend 고정 IP)만 호출할 수 있다.
+      GATEWAY_BFF_ALLOWED_PEERS: 172.30.0.10
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:8761/eureka/
       EUREKA_INSTANCE_HOSTNAME: gateway
       REDIS_HOST: redis
@@ -341,11 +344,16 @@ services:
     build:
       context: ./frontend
       dockerfile: ../docker/next.Dockerfile
-      args: { PORT: "3000" }
+      # NEXT_PUBLIC_*은 빌드 때 번들에 들어간다. 서버 코드가 Gateway를 컨테이너 네트워크로 호출해야 하며,
+      # 기본값 localhost:18080은 컨테이너 자기 자신이라 연결이 거절된다.
+      args: { PORT: "3000", NEXT_PUBLIC_API_URL: "http://gateway:8080" }
     restart: unless-stopped
-    ports: ["13000:3000"]
+    ports: ["3000:3000"]
+    networks:
+      default:
+        ipv4_address: 172.30.0.10
     environment:
-      NEXTAUTH_URL: http://localhost:13000
+      NEXTAUTH_URL: http://localhost:3000
       NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
       DATABASE_URL: mongodb://mongo:27017/pawintalk_frontend?replicaSet=rs0
       GATEWAY_BFF_INTERNAL_KEY: ${GATEWAY_BFF_INTERNAL_KEY}
@@ -386,6 +394,12 @@ services:
     depends_on:
       mongo: { condition: service_healthy }
       gateway: { condition: service_started }
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
 
 volumes:
   mysql-data:
