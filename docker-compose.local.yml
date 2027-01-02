@@ -137,7 +137,7 @@ services:
     ports: ["18080:8080"]
     environment:
       SERVER_PORT: "8080"
-      # 로컬 웹은 x-real-ip를 주는 프록시가 없어 bff 모드 로그인이 거절된다. direct는 peer IP를 클라이언트 IP로 쓴다.
+      # 로컬 웹에는 x-real-ip를 주는 프록시가 없어 bff 모드에서는 로그인이 거절될 수 있다(코드 기준, 실행으로 확인하지 않음). direct는 peer IP를 클라이언트 IP로 쓴다.
       GATEWAY_BFF_LOGIN_MODE: "${GATEWAY_BFF_LOGIN_MODE:-direct}"
       GATEWAY_BFF_INTERNAL_KEY: ${GATEWAY_BFF_INTERNAL_KEY}
       # bff-sessions·refresh·logout은 허용 피어(frontend 고정 IP)만 호출할 수 있다.

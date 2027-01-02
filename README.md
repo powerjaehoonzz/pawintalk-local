@@ -23,8 +23,13 @@ node scripts/gen-env.mjs        # .env 생성 (랜덤 시크릿 + RSA 키)
 
 **전체 실행** (첫 빌드 30분 안팎)
 
+`up --build`는 Java 서비스를 병렬로 빌드하다 Gradle 캐시 잠금 시간 초과로 실패할 수 있습니다. 서비스를 하나씩 빌드한 뒤 실행합니다.
+
 ```bash
-docker compose -f docker-compose.local.yml up --build -d
+for svc in eureka gateway auth-service member-service board-service comment-service pet-migrate pet-service media-service notification-service moderation-service clinic-service matching-service frontend vet-frontend; do
+  docker compose -f docker-compose.local.yml build $svc || break
+done
+docker compose -f docker-compose.local.yml up -d
 ```
 
 | 대상 | 주소 |
